@@ -121,7 +121,7 @@ auto fold(std::string_view value) -> std::string {
 
 auto columns_type_name(std::string_view name) -> std::string {
     constexpr std::string_view digits = "0123456789abcdef";
-    auto                       result = "liorm_columns_" + std::to_string(name.size()) + '_';
+    auto                       result = std::format("liorm_columns_{}_", name.size());
     for (unsigned char c : name) {
         result += digits[c >> 4];
         result += digits[c & 15];
@@ -172,11 +172,10 @@ auto table(pmacro::DeriveInput input, pmacro::Context& context) noexcept -> Outp
     if (record->fields.empty())
         return fail(context, declaration.source, input.item_span, "liorm table requires fields");
 
-    const auto& qualified = *declaration.name;
-    auto        source    = std::string();
-    auto        columns   = std::string();
-    auto definition = "::liorm::schema::TableDefinition<" + qualified + ',' + quote(*config->name) +
-                      ',' + quote(*config->primary_key);
+    const auto&           qualified    = *declaration.name;
+    auto                  source       = std::string();
+    auto                  columns      = std::string();
+    auto                  column_specs = std::string();
     std::set<std::string> names;
     std::set<std::string> members;
     std::size_t           primary_count = 0;
@@ -206,15 +205,20 @@ auto table(pmacro::DeriveInput input, pmacro::Context& context) noexcept -> Outp
         if (! names.insert(fold(name)).second)
             return fail(context, field.source, input.item_span, "duplicate liorm column name");
         primary_count += options->primary;
-        auto member_type = "decltype(" + qualified + "::" + *field.name + ")";
-        source += "static_assert(!__is_reference(" + member_type + ")&&!__is_const(" + member_type +
-                  "),\"liorm table fields cannot be const or references\");";
-        definition += ",::liorm::schema::ColumnSpec<&" + qualified + "::" + *field.name + ',' +
-                      quote(name) + ",::liorm::ValueKind::" + *options->storage + ',' +
-                      (options->nullable ? "true" : "false") + ',' +
-                      (options->primary ? "true" : "false") + '>';
-        columns += "static constexpr ::liorm::Column<&" + qualified + "::" + *field.name + "> " +
-                   *field.name + "{};";
+        auto member = std::format("{}::{}", qualified, *field.name);
+        source +=
+            std::format("static_assert(!__is_reference(decltype({0}))&&!__is_const(decltype({0})),"
+                        "\"liorm table fields cannot be const or references\");",
+                        member);
+        column_specs +=
+            std::format(",::liorm::schema::ColumnSpec<&{},{},::liorm::ValueKind::{},{},{}>",
+                        member,
+                        quote(name),
+                        *options->storage,
+                        options->nullable,
+                        options->primary);
+        columns +=
+            std::format("static constexpr ::liorm::Column<&{}> {}{{}};", member, *field.name);
     }
     if (primary_count == 0)
         return fail(
@@ -222,14 +226,19 @@ auto table(pmacro::DeriveInput input, pmacro::Context& context) noexcept -> Outp
     auto       columns_name = columns_type_name(qualified);
     const auto columns_base = columns_name;
     for (std::size_t suffix = 0; members.contains(columns_name); ++suffix)
-        columns_name = columns_base + '_' + std::to_string(suffix);
+        columns_name = std::format("{}_{}", columns_base, suffix);
     source += "extern \"C++\" {";
     if (declaration.after_item_export == pmacro::AfterItemExport::Required) source += "export {";
-    source += "struct " + columns_name + "{" + columns + "};";
-    source += "constexpr auto liorm_table_definition(" + qualified + "*) { return " + definition +
-              ">{ }; }";
-    source += "constexpr auto liorm_columns_definition(" + qualified + "*) { return " +
-              columns_name + "{}; }";
+    source += std::format("struct {}{{{}}};", columns_name, columns);
+    source += std::format("constexpr auto liorm_table_definition({0}*) {{ return "
+                          "::liorm::schema::TableDefinition<{0},{1},{2}{3}>{{ }}; }}",
+                          qualified,
+                          quote(*config->name),
+                          quote(*config->primary_key),
+                          column_specs);
+    source += std::format("constexpr auto liorm_columns_definition({}*) {{ return {}{{}}; }}",
+                          qualified,
+                          columns_name);
     if (declaration.after_item_export == pmacro::AfterItemExport::Required) source += '}';
     source += '}';
     return context.parse(source);
@@ -262,13 +271,14 @@ auto sqlite_enum(pmacro::DeriveInput input, pmacro::Context& context) noexcept -
                     input.item_span,
                     "liorm sqlite_enum requires at least one enumerator");
     const auto& qualified = declaration.qualified_name.value_or(*declaration.name);
-    auto        count     = std::to_string(info->enumerators.size());
     auto        source    = std::string();
     if (declaration.after_item_export == pmacro::AfterItemExport::Required) source += "export ";
-    source += "constexpr auto liorm_sqlite_enum_values(" + qualified + "*)->::rstd::array<" +
-              qualified + "," + count + ">{return {";
+    source += std::format(
+        "constexpr auto liorm_sqlite_enum_values({0}*)->::rstd::array<{0},{1}>{{return {{",
+        qualified,
+        info->enumerators.size());
     for (const auto& enumerator : info->enumerators)
-        source += qualified + "::" + enumerator.name + ",";
+        source += std::format("{}::{},", qualified, enumerator.name);
     source += "};}";
     return context.parse(source);
 }
