@@ -1,2 +1,10 @@
+<release version="0.1.1" date="2026-12-11">
+  <description>
+    <ul>
+      <li>Use std::format to generate liorm macro output.</li>
+      <li>Use std::format to build liorm macro diagnostics.</li>
+    </ul>
+  </description>
+</release>
 <release version="0.1.0" date="2026-11-17">
 </release>

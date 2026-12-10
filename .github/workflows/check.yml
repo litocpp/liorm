@@ -17,12 +17,12 @@ jobs:
         run: python3 -m pip install --user clang-format==22.1.5
 
       - name: Check formatting
-        uses: hypengw/lito-action@v0.1.1
+        uses: hypengw/lito-action@v0.1.4
         with:
           command: format-check
 
       - name: Check macro formatting
-        uses: hypengw/lito-action@v0.1.1
+        uses: hypengw/lito-action@v0.1.4
         with:
           command: format-check
           working-directory: macro

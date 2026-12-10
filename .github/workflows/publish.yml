@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Publish macro package
-        uses: hypengw/lito-action@v0.1.2
+        uses: hypengw/lito-action@v0.1.4
         with:
           command: publish
           token: ${{ secrets.LITO_TOKEN }}
@@ -32,7 +32,7 @@ jobs:
           working-directory: macro
 
       - name: Publish library package
-        uses: hypengw/lito-action@v0.1.2
+        uses: hypengw/lito-action@v0.1.4
         with:
           command: publish
           token: ${{ secrets.LITO_TOKEN }}
